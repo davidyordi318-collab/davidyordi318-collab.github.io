@@ -1,0 +1,1475 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simulador de Armadura Warren — Método de Nodos y Secciones</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    .font-mono-eq { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace; }
+    .eq-box {
+      background: #f8fafc;
+      border-left: 3px solid #3b82f6;
+      padding: 0.65rem 0.9rem;
+      border-radius: 0.375rem;
+      font-size: 0.875rem;
+      line-height: 1.55;
+      overflow-x: auto;
+    }
+    .eq-box-amber { border-left-color: #f59e0b; background: #fffbeb; }
+    .eq-box-emerald { border-left-color: #10b981; background: #ecfdf5; }
+    .eq-box-rose { border-left-color: #f43f5e; background: #fff1f2; }
+    svg text { user-select: none; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased min-h-screen">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-5">
+    <!-- Header -->
+    <header class="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 shadow-sm flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div>
+        <div class="flex items-center gap-2.5 flex-wrap">
+          <h1 class="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+            Simulador de Armadura Warren (4 Tramos · 20 m)
+          </h1>
+          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
+            Isostática · 9 Nodos · 15 Barras
+          </span>
+        </div>
+        <p class="text-sm text-slate-600 mt-1">
+          Resolución paso a paso por <strong>Método de Nodos</strong> y <strong>Método de Secciones</strong> con diagrama de cuerpo libre interactivo.
+        </p>
+      </div>
+      <div class="flex items-center gap-2 flex-wrap">
+        <button id="btnReset" type="button" class="px-3 py-2 text-xs sm:text-sm font-medium rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition">
+          Restaurar datos de la imagen
+        </button>
+        <button id="btnToggleLoads" type="button" class="px-3 py-2 text-xs sm:text-sm font-medium rounded-lg bg-slate-900 text-white hover:bg-slate-800 transition">
+          Vista: Cargas equivalentes en nodos
+        </button>
+      </div>
+    </header>
+
+    <!-- Parameters Panel -->
+    <section class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
+        <h2 class="text-sm font-semibold text-slate-900 uppercase tracking-wider">
+          Parámetros de entrada de la armadura
+        </h2>
+        <div class="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-2.5 py-1">
+          <strong>Nota:</strong> La altura <em>h</em> no aparece acotada en la imagen; ajústala aquí para recalcular ángulos y fuerzas al instante.
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
+        <!-- Altura h -->
+        <div class="col-span-2 sm:col-span-2 lg:col-span-1 bg-amber-50/70 border border-amber-300 rounded-lg p-2.5">
+          <label for="inpH" class="block text-xs font-semibold text-amber-900 mb-1">
+            Altura h (m)
+          </label>
+          <input id="inpH" type="number" step="0.01" min="0.5" max="20" value="5.00"
+            class="w-full px-2.5 py-1.5 text-sm font-semibold rounded-md border border-amber-300 bg-white focus:outline-none focus:ring-2 focus:ring-amber-500" />
+          <div class="flex gap-1 mt-1.5 flex-wrap">
+            <button type="button" data-h="4.3301" class="preset-h text-[11px] px-1.5 py-0.5 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 font-medium">60° (4.33)</button>
+            <button type="button" data-h="5.00" class="preset-h text-[11px] px-1.5 py-0.5 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 font-medium">5.00 m</button>
+          </div>
+        </div>
+
+        <!-- Tramo a -->
+        <div class="bg-slate-50 border border-slate-200 rounded-lg p-2.5">
+          <label for="inpA" class="block text-xs font-medium text-slate-600 mb-1">Tramo a (m)</label>
+          <input id="inpA" type="number" step="0.1" min="1" max="20" value="5.00"
+            class="w-full px-2.5 py-1.5 text-sm font-medium rounded-md border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          <p class="text-[11px] text-slate-500 mt-1">Luz total: <span id="lblSpan">20.00</span> m</p>
+        </div>
+
+        <!-- Carga distribuida w -->
+        <div class="bg-slate-50 border border-slate-200 rounded-lg p-2.5">
+          <label for="inpW" class="block text-xs font-medium text-slate-600 mb-1">Carga w (kN/m)</label>
+          <input id="inpW" type="number" step="0.1" min="0" value="186.00"
+            class="w-full px-2.5 py-1.5 text-sm font-medium rounded-md border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          <p class="text-[11px] text-slate-500 mt-1">Total: <span id="lblWTotal">3720</span> kN</p>
+        </div>
+
+        <!-- Carga horizontal PAx -->
+        <div class="bg-slate-50 border border-slate-200 rounded-lg p-2.5">
+          <label for="inpPax" class="block text-xs font-medium text-slate-600 mb-1">Fuerza H en A (kN)</label>
+          <input id="inpPax" type="number" step="0.05" value="80.05"
+            class="w-full px-2.5 py-1.5 text-sm font-medium rounded-md border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          <p class="text-[11px] text-slate-500 mt-1">→ Hacia la derecha</p>
+        </div>
+
+        <!-- Carga puntual C -->
+        <div class="bg-slate-50 border border-slate-200 rounded-lg p-2.5">
+          <label for="inpPc" class="block text-xs font-medium text-slate-600 mb-1">Puntual C (kN)</label>
+          <input id="inpPc" type="number" step="0.1" min="0" value="35.60"
+            class="w-full px-2.5 py-1.5 text-sm font-medium rounded-md border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          <p class="text-[11px] text-slate-500 mt-1">↓ x = <span class="lbl-xc">5</span> m</p>
+        </div>
+
+        <!-- Carga puntual E -->
+        <div class="bg-slate-50 border border-slate-200 rounded-lg p-2.5">
+          <label for="inpPe" class="block text-xs font-medium text-slate-600 mb-1">Puntual E (kN)</label>
+          <input id="inpPe" type="number" step="0.1" min="0" value="142.30"
+            class="w-full px-2.5 py-1.5 text-sm font-medium rounded-md border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          <p class="text-[11px] text-slate-500 mt-1">↓ x = <span class="lbl-xe">10</span> m</p>
+        </div>
+
+        <!-- Carga puntual G -->
+        <div class="bg-slate-50 border border-slate-200 rounded-lg p-2.5">
+          <label for="inpPg" class="block text-xs font-medium text-slate-600 mb-1">Puntual G (kN)</label>
+          <input id="inpPg" type="number" step="0.1" min="0" value="142.30"
+            class="w-full px-2.5 py-1.5 text-sm font-medium rounded-md border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          <p class="text-[11px] text-slate-500 mt-1">↓ x = <span class="lbl-xg">15</span> m</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- KPI Summary Strip -->
+    <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+      <div class="bg-white border border-slate-200 rounded-xl p-3.5 shadow-sm">
+        <div class="text-xs font-medium text-slate-500">Reacción R<sub>Ax</sub></div>
+        <div id="kpiRax" class="text-lg font-bold text-slate-900 mt-0.5">-80.05 kN</div>
+        <div id="kpiRaxDir" class="text-[11px] text-slate-500">← Hacia la izquierda</div>
+      </div>
+      <div class="bg-white border border-slate-200 rounded-xl p-3.5 shadow-sm">
+        <div class="text-xs font-medium text-slate-500">Reacción R<sub>Ay</sub></div>
+        <div id="kpiRay" class="text-lg font-bold text-emerald-700 mt-0.5">1,993.43 kN</div>
+        <div class="text-[11px] text-slate-500">↑ Apoyo fijo A</div>
+      </div>
+      <div class="bg-white border border-slate-200 rounded-xl p-3.5 shadow-sm">
+        <div class="text-xs font-medium text-slate-500">Reacción R<sub>By</sub></div>
+        <div id="kpiRby" class="text-lg font-bold text-emerald-700 mt-0.5">2,046.78 kN</div>
+        <div class="text-[11px] text-slate-500">↑ Apoyo móvil B</div>
+      </div>
+      <div class="bg-white border border-slate-200 rounded-xl p-3.5 shadow-sm">
+        <div class="text-xs font-medium text-slate-500">Ángulo θ diagonales</div>
+        <div id="kpiTheta" class="text-lg font-bold text-slate-900 mt-0.5">63.43°</div>
+        <div id="kpiDiagLen" class="text-[11px] text-slate-500">L<sub>diag</sub> = 5.59 m</div>
+      </div>
+      <div class="bg-white border border-slate-200 rounded-xl p-3.5 shadow-sm">
+        <div class="text-xs font-medium text-slate-500">Máxima Tracción (T)</div>
+        <div id="kpiMaxT" class="text-lg font-bold text-blue-600 mt-0.5">—</div>
+        <div id="kpiMaxTBar" class="text-[11px] text-slate-500">—</div>
+      </div>
+      <div class="bg-white border border-slate-200 rounded-xl p-3.5 shadow-sm">
+        <div class="text-xs font-medium text-slate-500">Máxima Compresión (C)</div>
+        <div id="kpiMaxC" class="text-lg font-bold text-rose-600 mt-0.5">—</div>
+        <div id="kpiMaxCBar" class="text-[11px] text-slate-500">—</div>
+      </div>
+    </section>
+
+    <!-- Interactive SVG Diagram -->
+    <section class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
+        <div class="flex items-center gap-2 flex-wrap">
+          <h2 class="text-sm font-semibold text-slate-900">Diagrama Estructural Interactivo</h2>
+          <span id="svgContextBadge" class="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-medium">
+            Vista general de fuerzas internas
+          </span>
+        </div>
+        <div class="flex items-center gap-4 text-xs">
+          <span class="inline-flex items-center gap-1.5"><span class="w-3 h-1.5 rounded-full bg-blue-600 inline-block"></span> Tracción (T)</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-3 h-1.5 rounded-full bg-rose-600 inline-block"></span> Compresión (C)</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-3 h-1.5 rounded-full bg-slate-400 inline-block"></span> Fuerza cero</span>
+        </div>
+      </div>
+
+      <div class="w-full overflow-hidden rounded-lg border border-slate-100 bg-slate-50/50">
+        <svg id="trussSvg" viewBox="0 0 1000 440" class="w-full h-auto block"></svg>
+      </div>
+      <p class="text-xs text-slate-500 mt-2">
+        Tip: Haz clic en cualquier <strong>nodo</strong> para ir directo a su paso en el Método de Nodos, o cambia de pestaña abajo para explorar las secciones.
+      </p>
+    </section>
+
+    <!-- Method Tabs & Step-by-Step Solver -->
+    <section class="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+      <!-- Tabs Navigation -->
+      <div class="border-b border-slate-200 bg-slate-50 px-3 sm:px-5 pt-2 flex gap-1 overflow-x-auto" role="tablist">
+        <button type="button" data-tab="reacciones" class="tab-btn px-4 py-2.5 text-sm font-semibold rounded-t-lg border-b-2 transition whitespace-nowrap">
+          1. Cargas y Reacciones
+        </button>
+        <button type="button" data-tab="nodos" class="tab-btn px-4 py-2.5 text-sm font-semibold rounded-t-lg border-b-2 transition whitespace-nowrap">
+          2. Método de Nodos (Paso a Paso)
+        </button>
+        <button type="button" data-tab="secciones" class="tab-btn px-4 py-2.5 text-sm font-semibold rounded-t-lg border-b-2 transition whitespace-nowrap">
+          3. Método de Secciones (Paso a Paso)
+        </button>
+        <button type="button" data-tab="resumen" class="tab-btn px-4 py-2.5 text-sm font-semibold rounded-t-lg border-b-2 transition whitespace-nowrap">
+          4. Tabla de Fuerzas (15 Barras)
+        </button>
+      </div>
+
+      <!-- Tab Content -->
+      <div class="p-4 sm:p-6">
+        <!-- TAB 1: REACCIONES -->
+        <div id="panel-reacciones" class="tab-panel space-y-5"></div>
+
+        <!-- TAB 2: METODO DE NODOS -->
+        <div id="panel-nodos" class="tab-panel hidden space-y-4">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-slate-200">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Secuencia de resolución por Nodos</h3>
+              <p class="text-xs text-slate-600">Se avanza nodo por nodo asegurando que en cada paso haya como máximo 2 barras desconocidas.</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="btnNodePrev" type="button" class="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40">
+                ← Anterior
+              </button>
+              <button id="btnNodeNext" type="button" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-40">
+                Siguiente →
+              </button>
+              <button id="btnNodeAll" type="button" class="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 bg-slate-100 hover:bg-slate-200 text-slate-800">
+                Ver todos
+              </button>
+            </div>
+          </div>
+
+          <div id="nodePills" class="flex flex-wrap gap-1.5"></div>
+          <div id="nodeStepContent" class="space-y-4"></div>
+        </div>
+
+        <!-- TAB 3: METODO DE SECCIONES -->
+        <div id="panel-secciones" class="tab-panel hidden space-y-4">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-slate-200">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Cortes Estratégicos (Método de Secciones)</h3>
+              <p class="text-xs text-slate-600">Cada corte divide la armadura intersectando exactamente 3 barras no concurrentes para resolverlas con ΣM = 0, ΣFy = 0 y ΣFx = 0.</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-medium text-slate-600">Cuerpo libre:</span>
+              <div class="inline-flex rounded-lg border border-slate-300 overflow-hidden">
+                <button id="btnSideLeft" type="button" class="px-3 py-1.5 text-xs font-semibold bg-blue-600 text-white">Izquierdo</button>
+                <button id="btnSideRight" type="button" class="px-3 py-1.5 text-xs font-semibold bg-white text-slate-700 hover:bg-slate-50">Derecho</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="sectionPills" class="flex flex-wrap gap-2"></div>
+          <div id="sectionStepContent" class="space-y-4"></div>
+        </div>
+
+        <!-- TAB 4: RESUMEN -->
+        <div id="panel-resumen" class="tab-panel hidden space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex flex-wrap gap-1.5" id="filterPills">
+              <button type="button" data-filter="all" class="filter-btn px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-900 text-white">Todas (15)</button>
+              <button type="button" data-filter="T" class="filter-btn px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200">Tracción (T)</button>
+              <button type="button" data-filter="C" class="filter-btn px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200">Compresión (C)</button>
+              <button type="button" data-filter="top" class="filter-btn px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200">Cordón Superior</button>
+              <button type="button" data-filter="bottom" class="filter-btn px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200">Cordón Inferior</button>
+              <button type="button" data-filter="diag" class="filter-btn px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200">Diagonales</button>
+            </div>
+            <button id="btnExportCsv" type="button" class="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700">
+              Descargar CSV
+            </button>
+          </div>
+
+          <div class="overflow-x-auto border border-slate-200 rounded-xl">
+            <table class="w-full text-sm text-left">
+              <thead class="bg-slate-50 text-slate-600 text-xs uppercase border-b border-slate-200">
+                <tr>
+                  <th class="px-4 py-3">Barra</th>
+                  <th class="px-4 py-3">Tipo</th>
+                  <th class="px-4 py-3">Nodos</th>
+                  <th class="px-4 py-3 text-right">Longitud (m)</th>
+                  <th class="px-4 py-3 text-right">Fuerza Axial (kN)</th>
+                  <th class="px-4 py-3 text-center">Estado</th>
+                </tr>
+              </thead>
+              <tbody id="summaryTableBody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    // =========================================================================
+    // STATE & DEFAULTS (Exact values from image_da9b9f.png)
+    // =========================================================================
+    const DEFAULTS = {
+      h: 5.00,
+      a: 5.00,
+      w: 186.00,
+      pax: 80.05,
+      pc: 35.60,
+      pe: 142.30,
+      pg: 142.30
+    };
+
+    const state = {
+      ...DEFAULTS,
+      activeTab: 'nodos',
+      showDistributed: true,
+      activeNodeIdx: 0,
+      showAllNodes: false,
+      activeSectionId: 'S1',
+      sectionSide: 'left',
+      tableFilter: 'all',
+      solution: null
+    };
+
+    const NODE_ORDER = ['A', 'D', 'C', 'F', 'E', 'H', 'G', 'J', 'B'];
+
+    const fmt = (n, d = 2) => {
+      if (!Number.isFinite(n)) return '0.00';
+      const val = Math.abs(n) < 1e-6 ? 0 : n;
+      return val.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+    };
+    const fmtSigned = (n, d = 2) => {
+      const val = Math.abs(n) < 1e-6 ? 0 : n;
+      return (val >= 0 ? '+' : '') + fmt(val, d);
+    };
+    const stateLabel = (f) => {
+      if (Math.abs(f) < 1e-3) return { code: '0', text: 'Fuerza Cero', badge: 'bg-slate-100 text-slate-700 border-slate-300', color: '#94a3b8' };
+      if (f > 0) return { code: 'T', text: 'Tracción (T)', badge: 'bg-blue-50 text-blue-700 border-blue-200', color: '#2563eb' };
+      return { code: 'C', text: 'Compresión (C)', badge: 'bg-rose-50 text-rose-700 border-rose-200', color: '#e11d48' };
+    };
+
+    // =========================================================================
+    // STRUCTURAL SOLVER (Exact analytical equilibrium for Warren Truss)
+    // =========================================================================
+    function solveTruss(p) {
+      const a = Math.max(0.5, p.a);
+      const h = Math.max(0.2, p.h);
+      const L = 4 * a;
+      const dx = a / 2;
+      const diagLen = Math.hypot(dx, h);
+      const cosT = dx / diagLen;
+      const sinT = h / diagLen;
+      const thetaDeg = (Math.atan2(h, dx) * 180) / Math.PI;
+
+      // Equivalent nodal loads from distributed load w on bottom chord
+      const wEnd = p.w * (a / 2);
+      const wInt = p.w * a;
+
+      // Total external downward loads at bottom nodes
+      const P_Ay = wEnd;
+      const P_Cy = wInt + p.pc;
+      const P_Ey = wInt + p.pe;
+      const P_Gy = wInt + p.pg;
+      const P_By = wEnd;
+      const P_Ax = p.pax; // pointing right (+x)
+
+      const totalVy = P_Ay + P_Cy + P_Ey + P_Gy + P_By;
+
+      // Support Reactions
+      // ΣFx = 0 => RAx + PAx = 0 => RAx = -PAx
+      const RAx = -P_Ax;
+      // ΣMA = 0 => RBy * (4a) - PCy*(a) - PEy*(2a) - PGy*(3a) - PBy*(4a) = 0
+      const M_A_loads = P_Cy * a + P_Ey * (2 * a) + P_Gy * (3 * a) + P_By * (4 * a);
+      const RBy = M_A_loads / L;
+      // ΣFy = 0 => RAy + RBy - totalVy = 0
+      const RAy = totalVy - RBy;
+
+      const nodes = {
+        A: { id: 'A', x: 0,       y: 0, chord: 'bottom', fx: P_Ax + RAx, fy: RAy - P_Ay, rawFx: P_Ax, rawFy: -P_Ay, rX: RAx, rY: RAy, wEq: wEnd, pExt: 0 },
+        D: { id: 'D', x: 0.5 * a, y: h, chord: 'top',    fx: 0,          fy: 0,          rawFx: 0,    rawFy: 0,     rX: 0,   rY: 0,   wEq: 0,    pExt: 0 },
+        C: { id: 'C', x: 1.0 * a, y: 0, chord: 'bottom', fx: 0,          fy: -P_Cy,      rawFx: 0,    rawFy: -P_Cy, rX: 0,   rY: 0,   wEq: wInt, pExt: p.pc },
+        F: { id: 'F', x: 1.5 * a, y: h, chord: 'top',    fx: 0,          fy: 0,          rawFx: 0,    rawFy: 0,     rX: 0,   rY: 0,   wEq: 0,    pExt: 0 },
+        E: { id: 'E', x: 2.0 * a, y: 0, chord: 'bottom', fx: 0,          fy: -P_Ey,      rawFx: 0,    rawFy: -P_Ey, rX: 0,   rY: 0,   wEq: wInt, pExt: p.pe },
+        H: { id: 'H', x: 2.5 * a, y: h, chord: 'top',    fx: 0,          fy: 0,          rawFx: 0,    rawFy: 0,     rX: 0,   rY: 0,   wEq: 0,    pExt: 0 },
+        G: { id: 'G', x: 3.0 * a, y: 0, chord: 'bottom', fx: 0,          fy: -P_Gy,      rawFx: 0,    rawFy: -P_Gy, rX: 0,   rY: 0,   wEq: wInt, pExt: p.pg },
+        J: { id: 'J', x: 3.5 * a, y: h, chord: 'top',    fx: 0,          fy: 0,          rawFx: 0,    rawFy: 0,     rX: 0,   rY: 0,   wEq: 0,    pExt: 0 },
+        B: { id: 'B', x: 4.0 * a, y: 0, chord: 'bottom', fx: 0,          fy: RBy - P_By, rawFx: 0,    rawFy: -P_By, rX: 0,   rY: RBy, wEq: wEnd, pExt: 0 }
+      };
+
+      // Solve Joint-by-Joint (Tension positive)
+      const F = {};
+
+      // 1. Node A (unknowns: AD, AC)
+      // ΣFy = 0: (RAy - P_Ay) + F_AD * sinT = 0
+      const netAy = RAy - P_Ay;
+      F.AD = -netAy / sinT;
+      // ΣFx = 0: (PAx + RAx) + F_AD * cosT + F_AC = 0  (note PAx + RAx = 0)
+      F.AC = -(P_Ax + RAx) - F.AD * cosT;
+
+      // 2. Node D (unknowns: DC, DF)
+      // ΣFy = 0: -F_AD * sinT - F_DC * sinT = 0
+      F.DC = -F.AD;
+      // ΣFx = 0: -F_AD * cosT + F_DC * cosT + F_DF = 0
+      F.DF = F.AD * cosT - F.DC * cosT;
+
+      // 3. Node C (unknowns: CF, CE)
+      // ΣFy = 0: -P_Cy + F_DC * sinT + F_CF * sinT = 0
+      F.CF = (P_Cy - F.DC * sinT) / sinT;
+      // ΣFx = 0: -F_AC - F_DC * cosT + F_CF * cosT + F_CE = 0
+      F.CE = F.AC + F.DC * cosT - F.CF * cosT;
+
+      // 4. Node F (unknowns: FE, FH)
+      // ΣFy = 0: -F_CF * sinT - F_FE * sinT = 0
+      F.FE = -F.CF;
+      // ΣFx = 0: -F_DF - F_CF * cosT + F_FE * cosT + F_FH = 0
+      F.FH = F.DF + F.CF * cosT - F.FE * cosT;
+
+      // 5. Node E (unknowns: EH, EG)
+      // ΣFy = 0: -P_Ey + F_FE * sinT + F_EH * sinT = 0
+      F.EH = (P_Ey - F.FE * sinT) / sinT;
+      // ΣFx = 0: -F_CE - F_FE * cosT + F_EH * cosT + F_EG = 0
+      F.EG = F.CE + F.FE * cosT - F.EH * cosT;
+
+      // 6. Node H (unknowns: HG, HJ)
+      // ΣFy = 0: -F_EH * sinT - F_HG * sinT = 0
+      F.HG = -F.EH;
+      // ΣFx = 0: -F_FH - F_EH * cosT + F_HG * cosT + F_HJ = 0
+      F.HJ = F.FH + F.EH * cosT - F.HG * cosT;
+
+      // 7. Node G (unknowns: GJ, GB)
+      // ΣFy = 0: -P_Gy + F_HG * sinT + F_GJ * sinT = 0
+      F.GJ = (P_Gy - F.HG * sinT) / sinT;
+      // ΣFx = 0: -F_EG - F_HG * cosT + F_GJ * cosT + F_GB = 0
+      F.GB = F.EG + F.HG * cosT - F.GJ * cosT;
+
+      // 8. Node J (unknown: JB)
+      // ΣFy = 0: -F_GJ * sinT - F_JB * sinT = 0
+      F.JB = -F.GJ;
+      const checkJ_Fx = -F.HJ - F.GJ * cosT + F.JB * cosT;
+
+      // 9. Node B (verification)
+      const checkB_Fx = -F.GB - F.JB * cosT;
+      const checkB_Fy = (RBy - P_By) + F.JB * sinT;
+
+      const members = [
+        { id: 'AC', n1: 'A', n2: 'C', type: 'bottom', len: a,       force: F.AC },
+        { id: 'CE', n1: 'C', n2: 'E', type: 'bottom', len: a,       force: F.CE },
+        { id: 'EG', n1: 'E', n2: 'G', type: 'bottom', len: a,       force: F.EG },
+        { id: 'GB', n1: 'G', n2: 'B', type: 'bottom', len: a,       force: F.GB },
+        { id: 'DF', n1: 'D', n2: 'F', type: 'top',    len: a,       force: F.DF },
+        { id: 'FH', n1: 'F', n2: 'H', type: 'top',    len: a,       force: F.FH },
+        { id: 'HJ', n1: 'H', n2: 'J', type: 'top',    len: a,       force: F.HJ },
+        { id: 'AD', n1: 'A', n2: 'D', type: 'diag',   len: diagLen, force: F.AD },
+        { id: 'DC', n1: 'D', n2: 'C', type: 'diag',   len: diagLen, force: F.DC },
+        { id: 'CF', n1: 'C', n2: 'F', type: 'diag',   len: diagLen, force: F.CF },
+        { id: 'FE', n1: 'F', n2: 'E', type: 'diag',   len: diagLen, force: F.FE },
+        { id: 'EH', n1: 'E', n2: 'H', type: 'diag',   len: diagLen, force: F.EH },
+        { id: 'HG', n1: 'H', n2: 'G', type: 'diag',   len: diagLen, force: F.HG },
+        { id: 'GJ', n1: 'G', n2: 'J', type: 'diag',   len: diagLen, force: F.GJ },
+        { id: 'JB', n1: 'J', n2: 'B', type: 'diag',   len: diagLen, force: F.JB }
+      ];
+
+      // Max Tension & Max Compression
+      let maxT = { id: '—', force: 0 };
+      let maxC = { id: '—', force: 0 };
+      members.forEach(m => {
+        if (m.force > maxT.force) maxT = m;
+        if (m.force < maxC.force) maxC = m;
+      });
+
+      return {
+        a, h, L, dx, diagLen, cosT, sinT, thetaDeg,
+        wEnd, wInt, totalVy,
+        P_Ax, P_Ay, P_Cy, P_Ey, P_Gy, P_By,
+        RAx, RAy, RBy, netAy,
+        nodes, members, F,
+        checks: { checkJ_Fx, checkB_Fx, checkB_Fy },
+        maxT, maxC
+      };
+    }
+
+    // =========================================================================
+    // SECTION CUT DEFINITIONS
+    // =========================================================================
+    function getSectionDefinitions(sol) {
+      const { a, h, dx, sinT, cosT, RAx, RAy, RBy, P_Ax, P_Ay, P_Cy, P_Ey, P_Gy, P_By, F } = sol;
+      const netAy = RAy - P_Ay;
+      const netBy = RBy - P_By;
+
+      return [
+        {
+          id: 'S1',
+          label: 'Corte 1-1',
+          desc: 'Corta DF, DC y AC',
+          xCut: 0.78 * a,
+          bars: ['DF', 'DC', 'AC'],
+          leftNodes: ['A', 'D'],
+          rightNodes: ['C', 'F', 'E', 'H', 'G', 'J', 'B'],
+          momentCenterLeft: 'D',
+          momentCenterRight: 'D',
+          buildLeft: () => `
+            <p class="text-sm text-slate-700">Se analiza el <strong>cuerpo libre izquierdo</strong> (nodos A y D). Las barras cortadas son <strong>F<sub>DF</sub></strong>, <strong>F<sub>DC</sub></strong> y <strong>F<sub>AC</sub></strong> (supuestas en tracción saliendo del corte).</p>
+            <div class="eq-box font-mono-eq">
+              <strong>1) ΣF<sub>y</sub> = 0</strong> (despeja F<sub>DC</sub> directamente):<br>
+              (R<sub>Ay</sub> − P<sub>Ay</sub>) − F<sub>DC</sub>·sen(θ) = 0<br>
+              ${fmt(netAy)} − F<sub>DC</sub>·(${fmt(sinT, 4)}) = 0<br>
+              <strong>F<sub>DC</sub> = ${fmtSigned(F.DC)} kN → ${stateLabel(F.DC).text}</strong>
+            </div>
+            <div class="eq-box font-mono-eq">
+              <strong>2) ΣM<sub>D</sub> = 0</strong> (elimina F<sub>DF</sub> y F<sub>DC</sub>; centro en D(${fmt(dx)}, ${fmt(h)})):<br>
+              F<sub>AC</sub>·h − (R<sub>Ay</sub> − P<sub>Ay</sub>)·(${fmt(dx)}) − (P<sub>Ax</sub> + R<sub>Ax</sub>)·h = 0<br>
+              F<sub>AC</sub>·(${fmt(h)}) = (${fmt(netAy)})·(${fmt(dx)})<br>
+              <strong>F<sub>AC</sub> = ${fmtSigned(F.AC)} kN → ${stateLabel(F.AC).text}</strong>
+            </div>
+            <div class="eq-box font-mono-eq">
+              <strong>3) ΣF<sub>x</sub> = 0</strong> (calcula F<sub>DF</sub>):<br>
+              F<sub>DF</sub> + F<sub>DC</sub>·cos(θ) + F<sub>AC</sub> + (P<sub>Ax</sub> + R<sub>Ax</sub>) = 0<br>
+              F<sub>DF</sub> = −(${fmt(F.DC)})·(${fmt(cosT, 4)}) − (${fmt(F.AC)})<br>
+              <strong>F<sub>DF</sub> = ${fmtSigned(F.DF)} kN → ${stateLabel(F.DF).text}</strong>
+            </div>
+          `,
+          buildRight: () => `
+            <p class="text-sm text-slate-700">Se analiza el <strong>cuerpo libre derecho</strong> (nodos C, F, E, H, G, J, B). Las barras cortadas son <strong>F<sub>DF</sub></strong>, <strong>F<sub>DC</sub></strong> y <strong>F<sub>AC</sub></strong>.</p>
+            <div class="eq-box font-mono-eq">
+              <strong>1) ΣF<sub>y</sub> = 0</strong>:<br>
+              −P<sub>Cy</sub> − P<sub>Ey</sub> − P<sub>Gy</sub> + (R<sub>By</sub> − P<sub>By</sub>) + F<sub>DC</sub>·sen(θ) = 0<br>
+              ${fmt(-P_Cy - P_Ey - P_Gy + netBy)} + F<sub>DC</sub>·(${fmt(sinT, 4)}) = 0<br>
+              <strong>F<sub>DC</sub> = ${fmtSigned(F.DC)} kN → ${stateLabel(F.DC).text}</strong>
+            </div>
+            <div class="eq-box font-mono-eq">
+              <strong>2) ΣM<sub>C</sub> = 0</strong> (elimina F<sub>DC</sub> y F<sub>AC</sub>; centro en C(${fmt(a)}, 0)):<br>
+              F<sub>DF</sub>·h − P<sub>Ey</sub>·(${fmt(a)}) − P<sub>Gy</sub>·(${fmt(2 * a)}) + (R<sub>By</sub> − P<sub>By</sub>)·(${fmt(3 * a)}) = 0<br>
+              F<sub>DF</sub>·(${fmt(h)}) = ${fmt(P_Ey * a + P_Gy * 2 * a - netBy * 3 * a)}<br>
+              <strong>F<sub>DF</sub> = ${fmtSigned(F.DF)} kN → ${stateLabel(F.DF).text}</strong>
+            </div>
+            <div class="eq-box font-mono-eq">
+              <strong>3) ΣF<sub>x</sub> = 0</strong>:<br>
+              −F<sub>DF</sub> − F<sub>DC</sub>·cos(θ) − F<sub>AC</sub> = 0<br>
+              <strong>F<sub>AC</sub> = ${fmtSigned(F.AC)} kN → ${stateLabel(F.AC).text}</strong>
+            </div>
+          `
+        },
+        {
+          id: 'S2',
+          label: 'Corte 2-2',
+          desc: 'Corta DF, CF y CE',
+          xCut: 1.25 * a,
+          bars: ['DF', 'CF', 'CE'],
+          leftNodes: ['A', 'D', 'C'],
+          rightNodes: ['F', 'E', 'H', 'G', 'J', 'B'],
+          momentCenterLeft: 'C',
+          momentCenterRight: 'F',
+          buildLeft: () => `
+            <p class="text-sm text-slate-700">Se analiza el <strong>cuerpo libre izquierdo</strong> (nodos A, D, C). Las barras cortadas son <strong>F<sub>DF</sub></strong>, <strong>F<sub>CF</sub></strong> y <strong>F<sub>CE</sub></strong>.</p>
+            <div class="eq-box font-mono-eq">
+              <strong>1) ΣF<sub>y</sub> = 0</strong> (despeja F<sub>CF</sub>):<br>
+              (R<sub>Ay</sub> − P<sub>Ay</sub>) − P<sub>Cy</sub> + F<sub>CF</sub>·sen(θ) = 0<br>
+              (${fmt(netAy)}) − (${fmt(P_Cy)}) + F<sub>CF</sub>·(${fmt(sinT, 4)}) = 0<br>
+              <strong>F<sub>CF</sub> = ${fmtSigned(F.CF)} kN → ${stateLabel(F.CF).text}</strong>
+            </div>
+            <div class="eq-box font-mono-eq">
+              <strong>2) ΣM<sub>C</sub> = 0</strong> (elimina F<sub>CF</sub> y F<sub>CE</sub>; centro en C(${fmt(a)}, 0)):<br>
+              −F<sub>DF</sub>·h − (R<sub>Ay</sub> − P<sub>Ay</sub>)·(${fmt(a)}) = 0<br>
+              F<sub>DF</sub> = −(${fmt(netAy)})·(${fmt(a)}) / (${fmt(h)})<br>
+              <strong>F<sub>DF</sub> = ${fmtSigned(F.DF)} kN → ${stateLabel(F.DF).text}</strong>
+            </div>
+            <div class="eq-box font-mono-eq">
+              <strong>3) ΣM<sub>F</sub> = 0</strong> (elimina F<sub>DF</sub> y F<sub>CF</sub>; centro en F(${fmt(1.5 * a)}, ${fmt(h)})):<br>
+              F<sub>CE</sub>·h − (R<sub>Ay</sub> − P<sub>Ay</sub>)·(${fmt(1.5 * a)}) + P<sub>Cy</sub>·(${fmt(0.5 * a)}) = 0<br>
+              <strong>F<sub>CE</sub> = ${fmtSigned(F.CE)} kN → ${stateLabel(F.CE).text}</strong>
+            </div>
+          `,
+          buildRight: () => `
+            <p class="text-sm text-slate-700">Se analiza el <strong>cuerpo libre derecho</strong> (nodos F, E, H, G, J, B). Las barras cortadas son <strong>F<sub>DF</sub></strong>, <strong>F<sub>CF</sub></strong> y <strong>F<sub>CE</sub></strong>.</p>
+            <div class="eq-box font-mono-eq">
+              <strong>1) ΣF<sub>y</sub> = 0</strong>:<br>
+              −F<sub>CF</sub>·sen(θ) − P<sub>Ey</sub> − P<sub>Gy</sub> + (R<sub>By</sub> − P<sub>By</sub>) = 0<br>
+              <strong>F<sub>CF</sub> = ${fmtSigned(F.CF)} kN → ${stateLabel(F.CF).text}</strong>
+            </div>
+            <div class="eq-box font-mono-eq">
+              <strong>2) ΣM<sub>F</sub> = 0</strong> (elimina F<sub>DF</sub> y F<sub>CF</sub>):<br>
+              −F<sub>CE</sub>·h − P<sub>Ey</sub>·(${fmt(0.5 * a)}) − P<sub>Gy</sub>·(${fmt(1.5 * a)}) + (R<sub>By</sub> − P<sub>By</sub>)·(${fmt(2.5 * a)}) = 0<br>
+              <strong>F<sub>CE</sub> = ${fmtSigned(F.CE)} kN → ${stateLabel(F.CE).text}</strong>
+            </div>
+            <div class="eq-box font-mono-eq">
+              <strong>3) ΣF<sub>x</sub> = 0</strong>:<br>
+              −F<sub>DF</sub> − F<sub>CF</sub>·cos(θ) − F<sub>CE</sub> = 0<br>
+              <strong>F<sub>DF</sub> = ${fmtSigned(F.DF)} kN → ${stateLabel(F.DF).text}</strong>
+            </div>
+          `
+        },
+        {
+          id: 'S3',
+          label: 'Corte 3-3',
+          desc: 'Corta FH, FE y CE',
+          xCut: 1.75 * a,
+          bars: ['FH', 'FE', 'CE'],
+          leftNodes: ['A', 'D', 'C', 'F'],
+          rightNodes: ['E', 'H', 'G', 'J', 'B'],
+          momentCenterLeft: 'F',
+          momentCenterRight: 'E',
+          buildLeft: () => `
+            <p class="text-sm text-slate-700">Se analiza el <strong>cuerpo libre izquierdo</strong> (nodos A, D, C, F). Las barras cortadas son <strong>F<sub>FH</sub></strong>, <strong>F<sub>FE</sub></strong> y <strong>F<sub>CE</sub></strong>.</p>
+            <div class="eq-box font-mono-eq">
+              <strong>1) ΣF<sub>y</sub> = 0</strong> (despeja F<sub>FE</sub>):<br>
+              (R<sub>Ay</sub> − P<sub>Ay</sub>) − P<sub>Cy</sub> − F<sub>FE</sub>·sen(θ) = 0<br>
+              (${fmt(netAy)}) − (${fmt(P_Cy)}) − F<sub>FE</sub>·(${fmt(sinT, 4)}) = 0<br>
+              <strong>F<sub>FE</sub> = ${fmtSigned(F.FE)} kN → ${stateLabel(F.FE).text}</strong>
+            </div>
+            <div class="eq-box font-mono-eq">
+              <strong>2) ΣM<sub>F</sub> = 0</strong> (elimina F<sub>FH</sub> y F<sub>FE</sub>; centro en F(${fmt(1.5 * a)}, ${fmt(h)})):<br>
+              F<sub>CE</sub>·h − (R<sub>Ay</sub> − P<sub>Ay</sub>)·(${fmt(1.5 * a)}) + P<sub>Cy</sub>·(${fmt(0.5 * a)}) = 0<br>
+              <strong>F<sub>CE</sub> = ${fmtSigned(F.CE)} kN → ${stateLabel(F.CE).text}</strong>
+            </div>
+            <div class="eq-box font-mono-eq">
+              <strong>3) ΣM<sub>E</sub> = 0</strong> (elimina F<sub>FE</sub> y F<sub>CE</sub>; centro en E(${fmt(2 * a)}, 0)):<br>
+              −F<sub>FH</sub>·h − (R<sub>Ay</sub> − P<sub>Ay</sub>)·(${fmt(2 * a)}) + P<sub>Cy</sub>·(${fmt(a)}) = 0<br>
+              <strong>F<sub>FH</sub> = ${fmtSigned(F.FH)} kN → ${stateLabel(F.FH).text}</strong>
+            </div>
+          `,
+          buildRight: () => `
+            <p class="text-sm text-slate-700">Se analiza el <strong>cuerpo libre derecho</strong> (nodos E, H, G, J, B). Las barras cortadas son <strong>F<sub>FH</sub></strong>, <strong>F<sub>FE</sub></strong> y <strong>F<sub>CE</sub></strong>.</p>
+            <div class="eq-box font-mono-eq">
+              <strong>1) ΣF<sub>y</sub> = 0</strong>:<br>
+              F<sub>FE</sub>·sen(θ) − P<sub>Ey</sub> − P<sub>Gy</sub> + (R<sub>By</sub> − P<sub>By</sub>) = 0<br>
+              <strong>F<sub>FE</sub> = ${fmtSigned(F.FE)} kN → ${stateLabel(F.FE).text}</strong>
+            </div>
+            <div class="eq-box font-mono-eq">
+              <strong>2) ΣM<sub>E</sub> = 0</strong> (elimina F<sub>FE</sub> y F<sub>CE</sub>):<br>
+              F<sub>FH</sub>·h − P<sub>Gy</sub>·(${fmt(a)}) + (R<sub>By</sub> − P<sub>By</sub>)·(${fmt(2 * a)}) = 0<br>
+              <strong>F<sub>FH</sub> = ${fmtSigned(F.FH)} kN → ${stateLabel(F.FH).text}</strong>
+            </div>
+            <div class="eq-box font-mono-eq">
+              <strong>3) ΣF<sub>x</sub> = 0</strong>:<br>
+              −F<sub>FH</sub> − F<sub>FE</sub>·cos(θ) − F<sub>CE</sub> = 0<br>
+              <strong>F<sub>CE</sub> = ${fmtSigned(F.CE)} kN → ${stateLabel(F.CE).text}</strong>
+            </div>
+          `
+        },
+        {
+          id: 'S4',
+          label: 'Corte 4-4',
+          desc: 'Corta HJ, HG y EG',
+          xCut: 2.75 * a,
+          bars: ['HJ', 'HG', 'EG'],
+          leftNodes: ['A', 'D', 'C', 'F', 'E', 'H'],
+          rightNodes: ['G', 'J', 'B'],
+          momentCenterLeft: 'H',
+          momentCenterRight: 'G',
+          buildLeft: () => `
+            <p class="text-sm text-slate-700">Se analiza el <strong>cuerpo libre izquierdo</strong> (nodos A, D, C, F, E, H). Las barras cortadas son <strong>F<sub>HJ</sub></strong>, <strong>F<sub>HG</sub></strong> y <strong>F<sub>EG</sub></strong>.</p>
+            <div class="eq-box font-mono-eq">
+              <strong>1) ΣF<sub>y</sub> = 0</strong> (despeja F<sub>HG</sub>):<br>
+              (R<sub>Ay</sub> − P<sub>Ay</sub>) − P<sub>Cy</sub> − P<sub>Ey</sub> − F<sub>HG</sub>·sen(θ) = 0<br>
+              (${fmt(netAy - P_Cy - P_Ey)}) − F<sub>HG</sub>·(${fmt(sinT, 4)}) = 0<br>
+              <strong>F<sub>HG</sub> = ${fmtSigned(F.HG)} kN → ${stateLabel(F.HG).text}</strong>
+            </div>
+            <div class="eq-box font-mono-eq">
+              <strong>2) ΣM<sub>H</sub> = 0</strong> (elimina F<sub>HJ</sub> y F<sub>HG</sub>; centro en H(${fmt(2.5 * a)}, ${fmt(h)})):<br>
+              F<sub>EG</sub>·h − (R<sub>Ay</sub> − P<sub>Ay</sub>)·(${fmt(2.5 * a)}) + P<sub>Cy</sub>·(${fmt(1.5 * a)}) + P<sub>Ey</sub>·(${fmt(0.5 * a)}) = 0<br>
+              <strong>F<sub>EG</sub> = ${fmtSigned(F.EG)} kN → ${stateLabel(F.EG).text}</strong>
+            </div>
+            <div class="eq-box font-mono-eq">
+              <strong>3) ΣF<sub>x</sub> = 0</strong>:<br>
+              F<sub>HJ</sub> + F<sub>HG</sub>·cos(θ) + F<sub>EG</sub> = 0<br>
+              <strong>F<sub>HJ</sub> = ${fmtSigned(F.HJ)} kN → ${stateLabel(F.HJ).text}</strong>
+            </div>
+          `,
+          buildRight: () => `
+            <p class="text-sm text-slate-700">Se analiza el <strong>cuerpo libre derecho</strong> (nodos G, J, B). ¡Es mucho más corto por la derecha! Las barras cortadas son <strong>F<sub>HJ</sub></strong>, <strong>F<sub>HG</sub></strong> y <strong>F<sub>EG</sub></strong>.</p>
+            <div class="eq-box font-mono-eq">
+              <strong>1) ΣF<sub>y</sub> = 0</strong>:<br>
+              F<sub>HG</sub>·sen(θ) − P<sub>Gy</sub> + (R<sub>By</sub> − P<sub>By</sub>) = 0<br>
+              F<sub>HG</sub>·(${fmt(sinT, 4)}) − (${fmt(P_Gy)}) + (${fmt(netBy)}) = 0<br>
+              <strong>F<sub>HG</sub> = ${fmtSigned(F.HG)} kN → ${stateLabel(F.HG).text}</strong>
+            </div>
+            <div class="eq-box font-mono-eq">
+              <strong>2) ΣM<sub>G</sub> = 0</strong> (elimina F<sub>HG</sub> y F<sub>EG</sub>; centro en G(${fmt(3 * a)}, 0)):<br>
+              F<sub>HJ</sub>·h + (R<sub>By</sub> − P<sub>By</sub>)·(${fmt(a)}) = 0<br>
+              F<sub>HJ</sub> = −(${fmt(netBy)})·(${fmt(a)}) / (${fmt(h)})<br>
+              <strong>F<sub>HJ</sub> = ${fmtSigned(F.HJ)} kN → ${stateLabel(F.HJ).text}</strong>
+            </div>
+            <div class="eq-box font-mono-eq">
+              <strong>3) ΣF<sub>x</sub> = 0</strong>:<br>
+              −F<sub>HJ</sub> − F<sub>HG</sub>·cos(θ) − F<sub>EG</sub> = 0<br>
+              <strong>F<sub>EG</sub> = ${fmtSigned(F.EG)} kN → ${stateLabel(F.EG).text}</strong>
+            </div>
+          `
+        }
+      ];
+    }
+
+    // =========================================================================
+    // NODE-BY-NODE EXPLANATIONS
+    // =========================================================================
+    function getNodeSteps(sol) {
+      const { a, h, dx, sinT, cosT, RAx, RAy, RBy, P_Ax, P_Ay, P_Cy, P_Ey, P_Gy, P_By, F, checks } = sol;
+      const netAy = RAy - P_Ay;
+      const netBy = RBy - P_By;
+
+      return [
+        {
+          id: 'A',
+          title: 'Nodo A — Apoyo Fijo Izquierdo (0, 0)',
+          unknowns: ['AD', 'AC'],
+          knowns: [],
+          reason: 'Tiene exactamente 2 barras desconocidas (AD y AC).',
+          html: `
+            <p class="text-sm text-slate-700">En el nodo A actúan las reacciones <strong>R<sub>Ax</sub> = ${fmt(RAx)} kN</strong> y <strong>R<sub>Ay</sub> = ${fmt(RAy)} kN</strong>, la carga horizontal externa <strong>P<sub>Ax</sub> = +${fmt(P_Ax)} kN</strong> y la carga nodal equivalente de la distribuida <strong>P<sub>Ay</sub> = ${fmt(P_Ay)} kN (↓)</strong>.</p>
+            <div class="eq-box font-mono-eq">
+              <strong>1) ΣF<sub>y</sub> = 0:</strong><br>
+              (R<sub>Ay</sub> − P<sub>Ay</sub>) + F<sub>AD</sub>·sen(θ) = 0<br>
+              (${fmt(RAy)} − ${fmt(P_Ay)}) + F<sub>AD</sub>·(${fmt(sinT, 4)}) = 0<br>
+              ${fmt(netAy)} + F<sub>AD</sub>·(${fmt(sinT, 4)}) = 0<br>
+              <strong>F<sub>AD</sub> = ${fmtSigned(F.AD)} kN → ${stateLabel(F.AD).text}</strong>
+            </div>
+            <div class="eq-box font-mono-eq">
+              <strong>2) ΣF<sub>x</sub> = 0:</strong><br>
+              (P<sub>Ax</sub> + R<sub>Ax</sub>) + F<sub>AD</sub>·cos(θ) + F<sub>AC</sub> = 0<br>
+              (${fmt(P_Ax)} ${fmtSigned(RAx)}) + (${fmt(F.AD)})·(${fmt(cosT, 4)}) + F<sub>AC</sub> = 0<br>
+              <strong>F<sub>AC</sub> = ${fmtSigned(F.AC)} kN → ${stateLabel(F.AC).text}</strong>
+            </div>
+          `
+        },
+        {
+          id: 'D',
+          title: `Nodo D — Cordón Superior (${fmt(dx)}, ${fmt(h)})`,
+          unknowns: ['DC', 'DF'],
+          knowns: ['AD'],
+          reason: 'Al conocer AD, solo quedan 2 incógnitas (DC y DF).',
+          html: `
+            <p class="text-sm text-slate-700">El nodo D no tiene cargas externas aplicadas. Conocemos <strong>F<sub>AD</sub> = ${fmtSigned(F.AD)} kN</strong>.</p>
+            <div class="eq-box font-mono-eq">
+              <strong>1) ΣF<sub>y</sub> = 0:</strong><br>
+              −F<sub>AD</sub>·sen(θ) − F<sub>DC</sub>·sen(θ) = 0<br>
+              F<sub>DC</sub> = −F<sub>AD</sub><br>
+              <strong>F<sub>DC</sub> = ${fmtSigned(F.DC)} kN → ${stateLabel(F.DC).text}</strong>
+            </div>
+            <div class="eq-box font-mono-eq">
+              <strong>2) ΣF<sub>x</sub> = 0:</strong><br>
+              −F<sub>AD</sub>·cos(θ) + F<sub>DC</sub>·cos(θ) + F<sub>DF</sub> = 0<br>
+              F<sub>DF</sub> = (${fmt(F.AD)} − ${fmt(F.DC)})·(${fmt(cosT, 4)})<br>
+              <strong>F<sub>DF</sub> = ${fmtSigned(F.DF)} kN → ${stateLabel(F.DF).text}</strong>
+            </div>
+          `
+        },
+        {
+          id: 'C',
+          title: `Nodo C — Cordón Inferior (${fmt(a)}, 0)`,
+          unknowns: ['CF', 'CE'],
+          knowns: ['AC', 'DC'],
+          reason: 'Conocemos AC y DC; quedan 2 incógnitas (CF y CE).',
+          html: `
+            <p class="text-sm text-slate-700">En C actúa la carga nodal combinada <strong>P<sub>Cy</sub> = ${fmt(sol.wInt)} + ${fmt(sol.pExt || state.pc)} = ${fmt(P_Cy)} kN (↓)</strong>.</p>
+            <div class="eq-box font-mono-eq">
+              <strong>1) ΣF<sub>y</sub> = 0:</strong><br>
+              −P<sub>Cy</sub> + F<sub>DC</sub>·sen(θ) + F<sub>CF</sub>·sen(θ) = 0<br>
+              −${fmt(P_Cy)} + (${fmt(F.DC)})·(${fmt(sinT, 4)}) + F<sub>CF</sub>·(${fmt(sinT, 4)}) = 0<br>
+              <strong>F<sub>CF</sub> = ${fmtSigned(F.CF)} kN → ${stateLabel(F.CF).text}</strong>
+            </div>
+            <div class="eq-box font-mono-eq">
+              <strong>2) ΣF<sub>x</sub> = 0:</strong><br>
+              −F<sub>AC</sub> − F<sub>DC</sub>·cos(θ) + F<sub>CF</sub>·cos(θ) + F<sub>CE</sub> = 0<br>
+              F<sub>CE</sub> = (${fmt(F.AC)}) + (${fmt(F.DC)} − ${fmt(F.CF)})·(${fmt(cosT, 4)})<br>
+              <strong>F<sub>CE</sub> = ${fmtSigned(F.CE)} kN → ${stateLabel(F.CE).text}</strong>
+            </div>
+          `
+        },
+        {
+          id: 'F',
+          title: `Nodo F — Cordón Superior (${fmt(1.5 * a)}, ${fmt(h)})`,
+          unknowns: ['FE', 'FH'],
+          knowns: ['DF', 'CF'],
+          reason: 'Conocemos DF y CF; quedan 2 incógnitas (FE y FH).',
+          html: `
+            <p class="text-sm text-slate-700">El nodo F está libre de cargas externas. Conocemos <strong>F<sub>DF</sub> = ${fmtSigned(F.DF)} kN</strong> y <strong>F<sub>CF</sub> = ${fmtSigned(F.CF)} kN</strong>.</p>
+            <div class="eq-box font-mono-eq">
+              <strong>1) ΣF<sub>y</sub> = 0:</strong><br>
+              −F<sub>CF</sub>·sen(θ) − F<sub>FE</sub>·sen(θ) = 0<br>
+              F<sub>FE</sub> = −F<sub>CF</sub><br>
+              <strong>F<sub>FE</sub> = ${fmtSigned(F.FE)} kN → ${stateLabel(F.FE).text}</strong>
+            </div>
+            <div class="eq-box font-mono-eq">
+              <strong>2) ΣF<sub>x</sub> = 0:</strong><br>
+              −F<sub>DF</sub> − F<sub>CF</sub>·cos(θ) + F<sub>FE</sub>·cos(θ) + F<sub>FH</sub> = 0<br>
+              F<sub>FH</sub> = (${fmt(F.DF)}) + (${fmt(F.CF)} − ${fmt(F.FE)})·(${fmt(cosT, 4)})<br>
+              <strong>F<sub>FH</sub> = ${fmtSigned(F.FH)} kN → ${stateLabel(F.FH).text}</strong>
+            </div>
+          `
+        },
+        {
+          id: 'E',
+          title: `Nodo E — Cordón Inferior Central (${fmt(2 * a)}, 0)`,
+          unknowns: ['EH', 'EG'],
+          knowns: ['CE', 'FE'],
+          reason: 'Conocemos CE y FE; quedan 2 incógnitas (EH y EG).',
+          html: `
+            <p class="text-sm text-slate-700">En E actúa la carga nodal combinada <strong>P<sub>Ey</sub> = ${fmt(sol.wInt)} + ${fmt(state.pe)} = ${fmt(P_Ey)} kN (↓)</strong>.</p>
+            <div class="eq-box font-mono-eq">
+              <strong>1) ΣF<sub>y</sub> = 0:</strong><br>
+              −P<sub>Ey</sub> + F<sub>FE</sub>·sen(θ) + F<sub>EH</sub>·sen(θ) = 0<br>
+              −${fmt(P_Ey)} + (${fmt(F.FE)})·(${fmt(sinT, 4)}) + F<sub>EH</sub>·(${fmt(sinT, 4)}) = 0<br>
+              <strong>F<sub>EH</sub> = ${fmtSigned(F.EH)} kN → ${stateLabel(F.EH).text}</strong>
+            </div>
+            <div class="eq-box font-mono-eq">
+              <strong>2) ΣF<sub>x</sub> = 0:</strong><br>
+              −F<sub>CE</sub> − F<sub>FE</sub>·cos(θ) + F<sub>EH</sub>·cos(θ) + F<sub>EG</sub> = 0<br>
+              F<sub>EG</sub> = (${fmt(F.CE)}) + (${fmt(F.FE)} − ${fmt(F.EH)})·(${fmt(cosT, 4)})<br>
+              <strong>F<sub>EG</sub> = ${fmtSigned(F.EG)} kN → ${stateLabel(F.EG).text}</strong>
+            </div>
+          `
+        },
+        {
+          id: 'H',
+          title: `Nodo H — Cordón Superior (${fmt(2.5 * a)}, ${fmt(h)})`,
+          unknowns: ['HG', 'HJ'],
+          knowns: ['FH', 'EH'],
+          reason: 'Conocemos FH y EH; quedan 2 incógnitas (HG y HJ).',
+          html: `
+            <p class="text-sm text-slate-700">Sin cargas externas en H. Conocemos <strong>F<sub>FH</sub> = ${fmtSigned(F.FH)} kN</strong> y <strong>F<sub>EH</sub> = ${fmtSigned(F.EH)} kN</strong>.</p>
+            <div class="eq-box font-mono-eq">
+              <strong>1) ΣF<sub>y</sub> = 0:</strong><br>
+              −F<sub>EH</sub>·sen(θ) − F<sub>HG</sub>·sen(θ) = 0<br>
+              F<sub>HG</sub> = −F<sub>EH</sub><br>
+              <strong>F<sub>HG</sub> = ${fmtSigned(F.HG)} kN → ${stateLabel(F.HG).text}</strong>
+            </div>
+            <div class="eq-box font-mono-eq">
+              <strong>2) ΣF<sub>x</sub> = 0:</strong><br>
+              −F<sub>FH</sub> − F<sub>EH</sub>·cos(θ) + F<sub>HG</sub>·cos(θ) + F<sub>HJ</sub> = 0<br>
+              F<sub>HJ</sub> = (${fmt(F.FH)}) + (${fmt(F.EH)} − ${fmt(F.HG)})·(${fmt(cosT, 4)})<br>
+              <strong>F<sub>HJ</sub> = ${fmtSigned(F.HJ)} kN → ${stateLabel(F.HJ).text}</strong>
+            </div>
+          `
+        },
+        {
+          id: 'G',
+          title: `Nodo G — Cordón Inferior (${fmt(3 * a)}, 0)`,
+          unknowns: ['GJ', 'GB'],
+          knowns: ['EG', 'HG'],
+          reason: 'Conocemos EG y HG; quedan 2 incógnitas (GJ y GB).',
+          html: `
+            <p class="text-sm text-slate-700">En G actúa la carga nodal combinada <strong>P<sub>Gy</sub> = ${fmt(sol.wInt)} + ${fmt(state.pg)} = ${fmt(P_Gy)} kN (↓)</strong>.</p>
+            <div class="eq-box font-mono-eq">
+              <strong>1) ΣF<sub>y</sub> = 0:</strong><br>
+              −P<sub>Gy</sub> + F<sub>HG</sub>·sen(θ) + F<sub>GJ</sub>·sen(θ) = 0<br>
+              −${fmt(P_Gy)} + (${fmt(F.HG)})·(${fmt(sinT, 4)}) + F<sub>GJ</sub>·(${fmt(sinT, 4)}) = 0<br>
+              <strong>F<sub>GJ</sub> = ${fmtSigned(F.GJ)} kN → ${stateLabel(F.GJ).text}</strong>
+            </div>
+            <div class="eq-box font-mono-eq">
+              <strong>2) ΣF<sub>x</sub> = 0:</strong><br>
+              −F<sub>EG</sub> − F<sub>HG</sub>·cos(θ) + F<sub>GJ</sub>·cos(θ) + F<sub>GB</sub> = 0<br>
+              F<sub>GB</sub> = (${fmt(F.EG)}) + (${fmt(F.HG)} − ${fmt(F.GJ)})·(${fmt(cosT, 4)})<br>
+              <strong>F<sub>GB</sub> = ${fmtSigned(F.GB)} kN → ${stateLabel(F.GB).text}</strong>
+            </div>
+          `
+        },
+        {
+          id: 'J',
+          title: `Nodo J — Cordón Superior (${fmt(3.5 * a)}, ${fmt(h)})`,
+          unknowns: ['JB'],
+          knowns: ['HJ', 'GJ'],
+          reason: 'Solo queda 1 incógnita (JB); ΣFx = 0 sirve de primera verificación.',
+          html: `
+            <p class="text-sm text-slate-700">Conocemos <strong>F<sub>HJ</sub> = ${fmtSigned(F.HJ)} kN</strong> y <strong>F<sub>GJ</sub> = ${fmtSigned(F.GJ)} kN</strong>.</p>
+            <div class="eq-box font-mono-eq">
+              <strong>1) ΣF<sub>y</sub> = 0:</strong><br>
+              −F<sub>GJ</sub>·sen(θ) − F<sub>JB</sub>·sen(θ) = 0<br>
+              F<sub>JB</sub> = −F<sub>GJ</sub><br>
+              <strong>F<sub>JB</sub> = ${fmtSigned(F.JB)} kN → ${stateLabel(F.JB).text}</strong>
+            </div>
+            <div class="eq-box eq-box-emerald font-mono-eq">
+              <strong>2) Verificación ΣF<sub>x</sub> = 0:</strong><br>
+              −F<sub>HJ</sub> − F<sub>GJ</sub>·cos(θ) + F<sub>JB</sub>·cos(θ) = ${fmt(checks.checkJ_Fx, 4)} kN ≈ 0 ✓
+            </div>
+          `
+        },
+        {
+          id: 'B',
+          title: `Nodo B — Apoyo Móvil Derecho (${fmt(4 * a)}, 0) · Cierre`,
+          unknowns: [],
+          knowns: ['GB', 'JB'],
+          reason: 'Todas las barras están resueltas; este nodo verifica el equilibrio global.',
+          html: `
+            <p class="text-sm text-slate-700">En el apoyo B actúan <strong>R<sub>By</sub> = ${fmt(RBy)} kN (↑)</strong> y la carga nodal equivalente <strong>P<sub>By</sub> = ${fmt(P_By)} kN (↓)</strong>.</p>
+            <div class="eq-box eq-box-emerald font-mono-eq">
+              <strong>1) Verificación ΣF<sub>x</sub> = 0:</strong><br>
+              −F<sub>GB</sub> − F<sub>JB</sub>·cos(θ) = −(${fmt(F.GB)}) − (${fmt(F.JB)})·(${fmt(cosT, 4)}) = <strong>${fmt(checks.checkB_Fx, 4)} kN ≈ 0 ✓</strong>
+            </div>
+            <div class="eq-box eq-box-emerald font-mono-eq">
+              <strong>2) Verificación ΣF<sub>y</sub> = 0:</strong><br>
+              (R<sub>By</sub> − P<sub>By</sub>) + F<sub>JB</sub>·sen(θ) = (${fmt(netBy)}) + (${fmt(F.JB)})·(${fmt(sinT, 4)}) = <strong>${fmt(checks.checkB_Fy, 4)} kN ≈ 0 ✓</strong>
+            </div>
+          `
+        }
+      ];
+    }
+
+    // =========================================================================
+    // RENDERING: SVG DIAGRAM
+    // =========================================================================
+    function renderSvg(sol) {
+      const svg = document.getElementById('trussSvg');
+      const { a, h, L, nodes, members } = sol;
+
+      // Coordinate mapping: x in [0, L] -> [110, 890], y in [0, h] -> [300, 110]
+      const padL = 110, padR = 110, wSvg = 1000;
+      const plotW = wSvg - padL - padR;
+      const yBot = 305;
+      const yTop = Math.max(85, Math.min(185, yBot - (h / L) * plotW * 1.15));
+      const sx = (x) => padL + (x / L) * plotW;
+      const sy = (y) => yBot - (y / h) * (yBot - yTop);
+
+      let out = `
+        <defs>
+          <marker id="arrRed" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+            <polygon points="0 0, 7 3.5, 0 7" fill="#dc2626"/>
+          </marker>
+          <marker id="arrGreen" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+            <polygon points="0 0, 8 4, 0 8" fill="#16a34a"/>
+          </marker>
+          <marker id="arrAmber" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+            <polygon points="0 0, 8 4, 0 8" fill="#d97706"/>
+          </marker>
+        </defs>
+      `;
+
+      // Top dimension bays
+      for (let i = 0; i < 4; i++) {
+        const x1 = sx(i * a), x2 = sx((i + 1) * a), xm = (x1 + x2) / 2;
+        out += `
+          <line x1="${x1}" y1="36" x2="${x2}" y2="36" stroke="#94a3b8" stroke-width="1.2"/>
+          <line x1="${x1}" y1="28" x2="${x1}" y2="44" stroke="#94a3b8" stroke-width="1.2"/>
+          <line x1="${x2}" y1="28" x2="${x2}" y2="44" stroke="#94a3b8" stroke-width="1.2"/>
+          <rect x="${xm - 24}" y="25" width="48" height="20" fill="#f8fafc"/>
+          <text x="${xm}" y="40" text-anchor="middle" font-size="12" font-weight="600" fill="#475569">${fmt(a, 1)} m</text>
+        `;
+      }
+
+      // Height dimension on right
+      const hx = sx(L) + 46;
+      out += `
+        <line x1="${hx}" y1="${yTop}" x2="${hx}" y2="${yBot}" stroke="#d97706" stroke-width="1.4" stroke-dasharray="3 2"/>
+        <line x1="${hx - 6}" y1="${yTop}" x2="${hx + 6}" y2="${yTop}" stroke="#d97706" stroke-width="1.4"/>
+        <line x1="${hx - 6}" y1="${yBot}" x2="${hx + 6}" y2="${yBot}" stroke="#d97706" stroke-width="1.4"/>
+        <rect x="${hx - 24}" y="${(yTop + yBot) / 2 - 11}" width="52" height="22" rx="4" fill="#fffbeb" stroke="#fcd34d"/>
+        <text x="${hx + 2}" y="${(yTop + yBot) / 2 + 4}" text-anchor="middle" font-size="11.5" font-weight="700" fill="#b45309">h=${fmt(h)}m</text>
+      `;
+
+      // Distributed load banner if enabled
+      if (state.showDistributed && state.w > 0) {
+        const yDistTop = yBot - 44;
+        out += `<rect x="${sx(0)}" y="${yDistTop}" width="${plotW}" height="44" fill="#ef4444" fill-opacity="0.08" stroke="#ef4444" stroke-width="1.4"/>`;
+        for (let i = 0; i <= 12; i++) {
+          const ax = sx((i / 12) * L);
+          out += `<line x1="${ax}" y1="${yDistTop}" x2="${ax}" y2="${yBot - 5}" stroke="#dc2626" stroke-width="1.4" marker-end="url(#arrRed)"/>`;
+        }
+        out += `
+          <rect x="${sx(L / 2) - 52}" y="${yDistTop - 22}" width="104" height="19" rx="4" fill="#fef2f2" stroke="#fca5a5"/>
+          <text x="${sx(L / 2)}" y="${yDistTop - 8}" text-anchor="middle" font-size="12" font-weight="700" fill="#b91c1c">${fmt(state.w)} kN/m</text>
+        `;
+      }
+
+      // Context highlighting setup
+      let activeCut = null;
+      let activeNodeId = null;
+      if (state.activeTab === 'secciones') {
+        activeCut = getSectionDefinitions(sol).find(s => s.id === state.activeSectionId);
+      } else if (state.activeTab === 'nodos' && !state.showAllNodes) {
+        activeNodeId = NODE_ORDER[state.activeNodeIdx];
+      }
+
+      // Draw members
+      members.forEach(m => {
+        const n1 = nodes[m.n1], n2 = nodes[m.n2];
+        const x1 = sx(n1.x), y1 = sy(n1.y), x2 = sx(n2.x), y2 = sy(n2.y);
+        const xm = (x1 + x2) / 2, ym = (y1 + y2) / 2;
+        const st = stateLabel(m.force);
+
+        let opacity = 1;
+        let strokeW = 4.2;
+        let strokeCol = st.color;
+
+        if (activeCut) {
+          const isCut = activeCut.bars.includes(m.id);
+          const inLeft = activeCut.leftNodes.includes(m.n1) && activeCut.leftNodes.includes(m.n2);
+          const inRight = activeCut.rightNodes.includes(m.n1) && activeCut.rightNodes.includes(m.n2);
+          if (isCut) {
+            strokeW = 5.5;
+            strokeCol = '#d97706';
+          } else if ((state.sectionSide === 'left' && !inLeft) || (state.sectionSide === 'right' && !inRight)) {
+            opacity = 0.16;
+          }
+        } else if (activeNodeId) {
+          const touches = m.n1 === activeNodeId || m.n2 === activeNodeId;
+          opacity = touches ? 1 : 0.28;
+          if (touches) strokeW = 5.2;
+        }
+
+        out += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${strokeCol}" stroke-width="${strokeW}" stroke-linecap="round" opacity="${opacity}"/>`;
+
+        // Force label pill on member
+        if (opacity > 0.4) {
+          const dyOff = m.type === 'top' ? -13 : m.type === 'bottom' ? 16 : 0;
+          const labelTxt = `${fmt(Math.abs(m.force), 1)} (${st.code})`;
+          out += `
+            <g opacity="${opacity}">
+              <rect x="${xm - 34}" y="${ym + dyOff - 9}" width="68" height="17" rx="4" fill="#ffffff" fill-opacity="0.92" stroke="${strokeCol}" stroke-width="0.9"/>
+              <text x="${xm}" y="${ym + dyOff + 3.5}" text-anchor="middle" font-size="10.5" font-weight="700" fill="${strokeCol}">${labelTxt}</text>
+            </g>
+          `;
+        }
+      });
+
+      // Draw section cut line if in Secciones tab
+      if (activeCut) {
+        const xc = sx(activeCut.xCut);
+        out += `
+          <line x1="${xc}" y1="58" x2="${xc}" y2="${yBot + 48}" stroke="#dc2626" stroke-width="2.5" stroke-dasharray="7 5"/>
+          <rect x="${xc - 36}" y="52" width="72" height="20" rx="4" fill="#dc2626"/>
+          <text x="${xc}" y="66" text-anchor="middle" font-size="11" font-weight="700" fill="#ffffff">${activeCut.label}</text>
+        `;
+      }
+
+      // Supports at A and B
+      const ax = sx(0), bx = sx(L);
+      // Pin at A
+      out += `<polygon points="${ax},${yBot + 3} ${ax - 15},${yBot + 26} ${ax + 15},${yBot + 26}" fill="#334155"/>`;
+      out += `<line x1="${ax - 22}" y1="${yBot + 27}" x2="${ax + 22}" y2="${yBot + 27}" stroke="#475569" stroke-width="2"/>`;
+      // Roller at B
+      out += `<polygon points="${bx},${yBot + 3} ${bx - 15},${yBot + 22} ${bx + 15},${yBot + 22}" fill="#334155"/>`;
+      out += `<circle cx="${bx - 9}" cy="${yBot + 26}" r="4" fill="#64748b"/>`;
+      out += `<circle cx="${bx}" cy="${yBot + 26}" r="4" fill="#64748b"/>`;
+      out += `<circle cx="${bx + 9}" cy="${yBot + 26}" r="4" fill="#64748b"/>`;
+      out += `<line x1="${bx - 22}" y1="${yBot + 31}" x2="${bx + 22}" y2="${yBot + 31}" stroke="#475569" stroke-width="2"/>`;
+
+      // External Loads & Reactions
+      // PAx at A
+      if (Math.abs(state.pax) > 0) {
+        out += `
+          <line x1="${ax - 55}" y1="${yBot}" x2="${ax - 12}" y2="${yBot}" stroke="#16a34a" stroke-width="2.4" marker-end="url(#arrGreen)"/>
+          <text x="${ax - 60}" y="${yBot - 6}" text-anchor="end" font-size="11.5" font-weight="700" fill="#15803d">${fmt(state.pax)} kN</text>
+        `;
+      }
+      // RAx arrow (actual direction)
+      out += `
+        <line x1="${ax - 12}" y1="${yBot + 16}" x2="${ax - 55}" y2="${yBot + 16}" stroke="#0f766e" stroke-width="2.2" marker-end="url(#arrGreen)"/>
+        <text x="${ax - 60}" y="${yBot + 20}" text-anchor="end" font-size="11" font-weight="700" fill="#0f766e">R_Ax=${fmt(sol.RAx)}</text>
+      `;
+      // RAy arrow
+      out += `
+        <line x1="${ax}" y1="${yBot + 72}" x2="${ax}" y2="${yBot + 35}" stroke="#16a34a" stroke-width="2.5" marker-end="url(#arrGreen)"/>
+        <text x="${ax}" y="${yBot + 86}" text-anchor="middle" font-size="11.5" font-weight="700" fill="#15803d">R_Ay = ${fmt(sol.RAy)} kN</text>
+      `;
+      // RBy arrow
+      out += `
+        <line x1="${bx}" y1="${yBot + 72}" x2="${bx}" y2="${yBot + 37}" stroke="#16a34a" stroke-width="2.5" marker-end="url(#arrGreen)"/>
+        <text x="${bx}" y="${yBot + 86}" text-anchor="middle" font-size="11.5" font-weight="700" fill="#15803d">R_By = ${fmt(sol.RBy)} kN</text>
+      `;
+
+      // Point loads or equivalent nodal loads on bottom nodes
+      const bottomLoads = [
+        { id: 'A', pExt: 0, total: sol.P_Ay },
+        { id: 'C', pExt: state.pc, total: sol.P_Cy },
+        { id: 'E', pExt: state.pe, total: sol.P_Ey },
+        { id: 'G', pExt: state.pg, total: sol.P_Gy },
+        { id: 'B', pExt: 0, total: sol.P_By }
+      ];
+      bottomLoads.forEach(bl => {
+        const nx = sx(nodes[bl.id].x);
+        const valShow = state.showDistributed ? bl.pExt : bl.total;
+        if (valShow > 0) {
+          const yStart = state.showDistributed ? yBot + 34 : yBot + 34;
+          const col = state.showDistributed ? '#16a34a' : '#d97706';
+          out += `
+            <line x1="${nx}" y1="${yStart}" x2="${nx}" y2="${yStart + 30}" stroke="${col}" stroke-width="2.2" marker-end="url(#${state.showDistributed ? 'arrGreen' : 'arrAmber'})"/>
+            <text x="${nx}" y="${yStart + 44}" text-anchor="middle" font-size="11" font-weight="700" fill="${col}">${fmt(valShow)} kN</text>
+          `;
+        }
+      });
+
+      // Bottom total span dimension
+      out += `
+        <line x1="${ax}" y1="${yBot + 108}" x2="${bx}" y2="${yBot + 108}" stroke="#64748b" stroke-width="1.4"/>
+        <line x1="${ax}" y1="${yBot + 100}" x2="${ax}" y2="${yBot + 116}" stroke="#64748b" stroke-width="1.4"/>
+        <line x1="${bx}" y1="${yBot + 100}" x2="${bx}" y2="${yBot + 116}" stroke="#64748b" stroke-width="1.4"/>
+        <rect x="${sx(L / 2) - 34}" y="${yBot + 97}" width="68" height="20" fill="#f8fafc"/>
+        <text x="${sx(L / 2)}" y="${yBot + 112}" text-anchor="middle" font-size="12" font-weight="700" fill="#334155">${fmt(L, 1)} m</text>
+      `;
+
+      // Draw Nodes (clickable)
+      Object.values(nodes).forEach(n => {
+        const cx = sx(n.x), cy = sy(n.y);
+        const isSel = activeNodeId === n.id;
+        if (isSel) {
+          out += `<circle cx="${cx}" cy="${cy}" r="26" fill="none" stroke="#f59e0b" stroke-width="2" stroke-dasharray="4 3"/>`;
+        }
+        out += `
+          <g class="cursor-pointer svg-node" data-node="${n.id}">
+            <circle cx="${cx}" cy="${cy}" r="11" fill="${isSel ? '#f59e0b' : '#1e293b'}" stroke="#ffffff" stroke-width="2.5"/>
+            <text x="${cx}" y="${cy + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="#ffffff">${n.id}</text>
+          </g>
+        `;
+      });
+
+      svg.innerHTML = out;
+
+      // Attach click listeners on nodes
+      svg.querySelectorAll('.svg-node').forEach(el => {
+        el.addEventListener('click', () => {
+          const nid = el.getAttribute('data-node');
+          const idx = NODE_ORDER.indexOf(nid);
+          if (idx !== -1) {
+            state.activeTab = 'nodos';
+            state.showAllNodes = false;
+            state.activeNodeIdx = idx;
+            renderAll();
+          }
+        });
+      });
+    }
+
+    // =========================================================================
+    // RENDERING: TABS
+    // =========================================================================
+    function renderReactionsTab(sol) {
+      const el = document.getElementById('panel-reacciones');
+      const { a, h, L, dx, diagLen, sinT, cosT, thetaDeg, wEnd, wInt, P_Ax, P_Ay, P_Cy, P_Ey, P_Gy, P_By, totalVy, RAx, RAy, RBy } = sol;
+
+      el.innerHTML = `
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div class="space-y-3">
+            <h3 class="text-base font-bold text-slate-900">Paso 1: Geometría de las diagonales</h3>
+            <div class="eq-box font-mono-eq">
+              Proyección horizontal: Δx = a / 2 = ${fmt(a)} / 2 = <strong>${fmt(dx)} m</strong><br>
+              Altura: h = <strong>${fmt(h)} m</strong><br>
+              Longitud diagonal: L<sub>diag</sub> = √(${fmt(dx)}² + ${fmt(h)}²) = <strong>${fmt(diagLen, 4)} m</strong><br>
+              Ángulo θ = arctan(${fmt(h)} / ${fmt(dx)}) = <strong>${fmt(thetaDeg)}°</strong><br>
+              sen(θ) = ${fmt(sinT, 4)} &nbsp;|&nbsp; cos(θ) = ${fmt(cosT, 4)}
+            </div>
+
+            <h3 class="text-base font-bold text-slate-900 pt-2">Paso 2: Cargas equivalentes en nodos</h3>
+            <p class="text-sm text-slate-600">La carga distribuida uniforme <strong>w = ${fmt(state.w)} kN/m</strong> sobre el cordón inferior se reparte por ancho tributario a los 5 nodos inferiores:</p>
+            <div class="eq-box font-mono-eq">
+              Nodos extremos (A y B): w·(a/2) = ${fmt(state.w)} × ${fmt(dx)} = <strong>${fmt(wEnd)} kN</strong><br>
+              Nodos interiores (C, E, G): w·a = ${fmt(state.w)} × ${fmt(a)} = <strong>${fmt(wInt)} kN</strong><br>
+              <br>
+              <strong>Cargas totales por nodo:</strong><br>
+              • P<sub>Ay</sub> = ${fmt(wEnd)} kN (y P<sub>Ax</sub> = +${fmt(P_Ax)} kN →)<br>
+              • P<sub>Cy</sub> = ${fmt(wInt)} + ${fmt(state.pc)} = <strong>${fmt(P_Cy)} kN ↓</strong><br>
+              • P<sub>Ey</sub> = ${fmt(wInt)} + ${fmt(state.pe)} = <strong>${fmt(P_Ey)} kN ↓</strong><br>
+              • P<sub>Gy</sub> = ${fmt(wInt)} + ${fmt(state.pg)} = <strong>${fmt(P_Gy)} kN ↓</strong><br>
+              • P<sub>By</sub> = ${fmt(wEnd)} kN ↓<br>
+              <strong>Carga vertical total = ${fmt(totalVy)} kN ↓</strong>
+            </div>
+          </div>
+
+          <div class="space-y-3">
+            <h3 class="text-base font-bold text-slate-900">Paso 3: Reacciones en los apoyos (Equilibrio Global)</h3>
+            <div class="eq-box font-mono-eq">
+              <strong>1) ΣF<sub>x</sub> = 0:</strong><br>
+              R<sub>Ax</sub> + P<sub>Ax</sub> = 0<br>
+              R<sub>Ax</sub> + (${fmt(P_Ax)}) = 0<br>
+              <strong>R<sub>Ax</sub> = ${fmtSigned(RAx)} kN</strong> (actúa hacia la izquierda ←)
+            </div>
+            <div class="eq-box font-mono-eq">
+              <strong>2) ΣM<sub>A</sub> = 0</strong> (antihorario positivo):<br>
+              R<sub>By</sub>·(${fmt(L)}) − P<sub>Cy</sub>·(${fmt(a)}) − P<sub>Ey</sub>·(${fmt(2 * a)}) − P<sub>Gy</sub>·(${fmt(3 * a)}) − P<sub>By</sub>·(${fmt(L)}) = 0<br>
+              R<sub>By</sub>·(${fmt(L)}) = (${fmt(P_Cy)})(${fmt(a)}) + (${fmt(P_Ey)})(${fmt(2 * a)}) + (${fmt(P_Gy)})(${fmt(3 * a)}) + (${fmt(P_By)})(${fmt(L)})<br>
+              R<sub>By</sub>·(${fmt(L)}) = ${fmt(RBy * L)} kN·m<br>
+              <strong>R<sub>By</sub> = ${fmt(RBy)} kN ↑</strong>
+            </div>
+            <div class="eq-box font-mono-eq">
+              <strong>3) ΣF<sub>y</sub> = 0:</strong><br>
+              R<sub>Ay</sub> + R<sub>By</sub> − ${fmt(totalVy)} = 0<br>
+              R<sub>Ay</sub> = ${fmt(totalVy)} − ${fmt(RBy)}<br>
+              <strong>R<sub>Ay</sub> = ${fmt(RAy)} kN ↑</strong>
+            </div>
+            <div class="eq-box eq-box-emerald font-mono-eq">
+              <strong>Comprobación ΣM<sub>B</sub> = 0:</strong><br>
+              P<sub>Ay</sub>·20 + P<sub>Cy</sub>·15 + P<sub>Ey</sub>·10 + P<sub>Gy</sub>·5 − R<sub>Ay</sub>·20 = <strong>0.00 kN·m ✓</strong>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderNodesTab(sol) {
+      const steps = getNodeSteps(sol);
+      const pillsEl = document.getElementById('nodePills');
+      const contentEl = document.getElementById('nodeStepContent');
+      const btnPrev = document.getElementById('btnNodePrev');
+      const btnNext = document.getElementById('btnNodeNext');
+      const btnAll = document.getElementById('btnNodeAll');
+
+      pillsEl.innerHTML = steps.map((st, idx) => {
+        const active = !state.showAllNodes && state.activeNodeIdx === idx;
+        return `
+          <button type="button" data-nidx="${idx}"
+            class="node-pill px-3 py-1.5 text-xs font-semibold rounded-lg border transition ${
+              active
+                ? 'bg-amber-500 text-white border-amber-600 shadow-sm'
+                : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+            }">
+            Paso ${idx + 1}: Nodo ${st.id}
+          </button>
+        `;
+      }).join('');
+
+      pillsEl.querySelectorAll('.node-pill').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.showAllNodes = false;
+          state.activeNodeIdx = Number(btn.getAttribute('data-nidx'));
+          renderAll();
+        });
+      });
+
+      btnPrev.disabled = state.showAllNodes || state.activeNodeIdx === 0;
+      btnNext.disabled = state.showAllNodes || state.activeNodeIdx === steps.length - 1;
+      btnAll.textContent = state.showAllNodes ? 'Modo paso a paso' : 'Ver todos';
+
+      const toShow = state.showAllNodes ? steps : [steps[state.activeNodeIdx]];
+      contentEl.innerHTML = toShow.map((st, i) => `
+        <div class="border border-slate-200 rounded-xl p-4 bg-white space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <h4 class="text-base font-bold text-slate-900">${st.title}</h4>
+            <span class="text-xs font-medium px-2.5 py-1 rounded-md bg-slate-100 text-slate-700">
+              ${st.reason}
+            </span>
+          </div>
+          ${st.html}
+        </div>
+      `).join('');
+    }
+
+    function renderSectionsTab(sol) {
+      const sections = getSectionDefinitions(sol);
+      const pillsEl = document.getElementById('sectionPills');
+      const contentEl = document.getElementById('sectionStepContent');
+      const activeSec = sections.find(s => s.id === state.activeSectionId) || sections[0];
+
+      document.getElementById('btnSideLeft').className = state.sectionSide === 'left'
+        ? 'px-3 py-1.5 text-xs font-semibold bg-blue-600 text-white'
+        : 'px-3 py-1.5 text-xs font-semibold bg-white text-slate-700 hover:bg-slate-50';
+      document.getElementById('btnSideRight').className = state.sectionSide === 'right'
+        ? 'px-3 py-1.5 text-xs font-semibold bg-blue-600 text-white'
+        : 'px-3 py-1.5 text-xs font-semibold bg-white text-slate-700 hover:bg-slate-50';
+
+      pillsEl.innerHTML = sections.map(s => {
+        const active = s.id === activeSec.id;
+        return `
+          <button type="button" data-sid="${s.id}"
+            class="sec-pill px-3.5 py-2 text-xs font-semibold rounded-lg border transition ${
+              active
+                ? 'bg-rose-600 text-white border-rose-700 shadow-sm'
+                : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+            }">
+            ${s.label} <span class="opacity-85 font-normal">(${s.desc})</span>
+          </button>
+        `;
+      }).join('');
+
+      pillsEl.querySelectorAll('.sec-pill').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.activeSectionId = btn.getAttribute('data-sid');
+          renderAll();
+        });
+      });
+
+      const bodyHtml = state.sectionSide === 'left' ? activeSec.buildLeft() : activeSec.buildRight();
+      contentEl.innerHTML = `
+        <div class="border border-slate-200 rounded-xl p-4 bg-white space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h4 class="text-base font-bold text-slate-900">${activeSec.label} — ${activeSec.desc}</h4>
+            <span class="text-xs font-semibold px-2.5 py-1 rounded-md bg-rose-50 text-rose-700 border border-rose-200">
+              Cuerpo libre ${state.sectionSide === 'left' ? 'izquierdo' : 'derecho'}
+            </span>
+          </div>
+          ${bodyHtml}
+        </div>
+      `;
+    }
+
+    function renderSummaryTab(sol) {
+      const tbody = document.getElementById('summaryTableBody');
+      const typeMap = { bottom: 'Cordón Inferior', top: 'Cordón Superior', diag: 'Diagonal' };
+
+      const filtered = sol.members.filter(m => {
+        if (state.tableFilter === 'all') return true;
+        if (state.tableFilter === 'T') return m.force > 1e-3;
+        if (state.tableFilter === 'C') return m.force < -1e-3;
+        return m.type === state.tableFilter;
+      });
+
+      tbody.innerHTML = filtered.map(m => {
+        const st = stateLabel(m.force);
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="px-4 py-2.5 font-bold text-slate-900">${m.id}</td>
+            <td class="px-4 py-2.5 text-slate-600">${typeMap[m.type]}</td>
+            <td class="px-4 py-2.5 text-slate-600">${m.n1} — ${m.n2}</td>
+            <td class="px-4 py-2.5 text-right font-mono-eq">${fmt(m.len)}</td>
+            <td class="px-4 py-2.5 text-right font-mono-eq font-semibold ${m.force >= 0 ? 'text-blue-700' : 'text-rose-700'}">${fmtSigned(m.force)}</td>
+            <td class="px-4 py-2.5 text-center">
+              <span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold border ${st.badge}">${st.text}</span>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // MASTER RENDER
+    // =========================================================================
+    function renderAll() {
+      const sol = solveTruss(state);
+      state.solution = sol;
+
+      // Update labels & KPIs
+      document.getElementById('lblSpan').textContent = fmt(sol.L);
+      document.getElementById('lblWTotal').textContent = fmt(state.w * sol.L, 0);
+      document.querySelector('.lbl-xc').textContent = fmt(sol.a, 1);
+      document.querySelector('.lbl-xe').textContent = fmt(2 * sol.a, 1);
+      document.querySelector('.lbl-xg').textContent = fmt(3 * sol.a, 1);
+
+      document.getElementById('kpiRax').textContent = `${fmtSigned(sol.RAx)} kN`;
+      document.getElementById('kpiRaxDir').textContent = sol.RAx <= 0 ? '← Hacia la izquierda' : '→ Hacia la derecha';
+      document.getElementById('kpiRay').textContent = `${fmt(sol.RAy)} kN`;
+      document.getElementById('kpiRby').textContent = `${fmt(sol.RBy)} kN`;
+      document.getElementById('kpiTheta').textContent = `${fmt(sol.thetaDeg)}°`;
+      document.getElementById('kpiDiagLen').textContent = `L_diag = ${fmt(sol.diagLen)} m`;
+      document.getElementById('kpiMaxT').textContent = `${fmt(sol.maxT.force)} kN`;
+      document.getElementById('kpiMaxTBar').textContent = `Barra ${sol.maxT.id}`;
+      document.getElementById('kpiMaxC').textContent = `${fmt(Math.abs(sol.maxC.force))} kN`;
+      document.getElementById('kpiMaxCBar').textContent = `Barra ${sol.maxC.id}`;
+
+      // Context badge
+      const badge = document.getElementById('svgContextBadge');
+      if (state.activeTab === 'nodos' && !state.showAllNodes) {
+        badge.textContent = `Foco en Nodo ${NODE_ORDER[state.activeNodeIdx]}`;
+      } else if (state.activeTab === 'secciones') {
+        badge.textContent = `${state.activeSectionId.replace('S', 'Corte ')} (${state.sectionSide === 'left' ? 'Izquierdo' : 'Derecho'})`;
+      } else {
+        badge.textContent = 'Vista general de fuerzas internas';
+      }
+
+      // Tabs visibility
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        const active = btn.getAttribute('data-tab') === state.activeTab;
+        btn.className = `tab-btn px-4 py-2.5 text-sm font-semibold rounded-t-lg border-b-2 transition whitespace-nowrap ${
+          active
+            ? 'border-blue-600 text-blue-700 bg-white'
+            : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
+        }`;
+      });
+      document.querySelectorAll('.tab-panel').forEach(p => {
+        p.classList.toggle('hidden', p.id !== `panel-${state.activeTab}`);
+      });
+
+      renderSvg(sol);
+      renderReactionsTab(sol);
+      renderNodesTab(sol);
+      renderSectionsTab(sol);
+      renderSummaryTab(sol);
+    }
+
+    // =========================================================================
+    // EVENT LISTENERS
+    // =========================================================================
+    const inputMap = [
+      ['inpH', 'h'],
+      ['inpA', 'a'],
+      ['inpW', 'w'],
+      ['inpPax', 'pax'],
+      ['inpPc', 'pc'],
+      ['inpPe', 'pe'],
+      ['inpPg', 'pg']
+    ];
+    inputMap.forEach(([id, key]) => {
+      document.getElementById(id).addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value);
+        if (!Number.isNaN(val)) {
+          state[key] = val;
+          renderAll();
+        }
+      });
+    });
+
+    document.querySelectorAll('.preset-h').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const hVal = parseFloat(btn.getAttribute('data-h'));
+        state.h = hVal;
+        document.getElementById('inpH').value = hVal.toFixed(2);
+        renderAll();
+      });
+    });
+
+    document.getElementById('btnReset').addEventListener('click', () => {
+      Object.assign(state, DEFAULTS);
+      inputMap.forEach(([id, key]) => {
+        document.getElementById(id).value = DEFAULTS[key].toFixed(2);
+      });
+      renderAll();
+    });
+
+    document.getElementById('btnToggleLoads').addEventListener('click', (e) => {
+      state.showDistributed = !state.showDistributed;
+      e.target.textContent = state.showDistributed
+        ? 'Vista: Cargas equivalentes en nodos'
+        : 'Vista: Carga distribuida original';
+      renderAll();
+    });
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.activeTab = btn.getAttribute('data-tab');
+        renderAll();
+      });
+    });
+
+    document.getElementById('btnNodePrev').addEventListener('click', () => {
+      if (state.activeNodeIdx > 0) {
+        state.activeNodeIdx--;
+        renderAll();
+      }
+    });
+    document.getElementById('btnNodeNext').addEventListener('click', () => {
+      if (state.activeNodeIdx < NODE_ORDER.length - 1) {
+        state.activeNodeIdx++;
+        renderAll();
+      }
+    });
+    document.getElementById('btnNodeAll').addEventListener('click', () => {
+      state.showAllNodes = !state.showAllNodes;
+      renderAll();
+    });
+
+    document.getElementById('btnSideLeft').addEventListener('click', () => {
+      state.sectionSide = 'left';
+      renderAll();
+    });
+    document.getElementById('btnSideRight').addEventListener('click', () => {
+      state.sectionSide = 'right';
+      renderAll();
+    });
+
+    document.querySelectorAll('.filter-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.tableFilter = btn.getAttribute('data-filter');
+        document.querySelectorAll('.filter-btn').forEach(b => {
+          const active = b.getAttribute('data-filter') === state.tableFilter;
+          b.className = active
+            ? 'filter-btn px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-900 text-white'
+            : 'filter-btn px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200';
+        });
+        renderSummaryTab(state.solution);
+      });
+    });
+
+    document.getElementById('btnExportCsv').addEventListener('click', () => {
+      const sol = state.solution;
+      if (!sol) return;
+      const rows = [['Barra', 'Tipo', 'Nodo1', 'Nodo2', 'Longitud_m', 'Fuerza_kN', 'Estado']];
+      sol.members.forEach(m => {
+        rows.push([m.id, m.type, m.n1, m.n2, m.len.toFixed(4), m.force.toFixed(4), stateLabel(m.force).text]);
+      });
+      const csv = rows.map(r => r.join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `armadura_warren_h${sol.h.toFixed(2)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    });
+
+    // Initial render
+    renderAll();
+  </script>
+</body>
+</html>
